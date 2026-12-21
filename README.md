@@ -29,6 +29,7 @@ go get github.com/CodeLineage/tool
 | `tool/shortlink` | 分享短链：带签名的 ID 短码、随机 token |
 | `tool/openid` | 基于 sqids 生成和解析用户 OpenID |
 | `tool/sensitive` | 身份证、姓名、手机号、邮箱的加密、盲索引和脱敏 |
+| `tool/ulog` | 基于 zap 的日志：包级函数、上下文字段、缓存日志 |
 
 ## 按场景选择
 
@@ -258,6 +259,61 @@ if c.NeedRotate(ct) {
 ```
 
 注意：删除或修改某个密钥后，用它加密的数据将无法解密；修改 `indexKey` 会导致已有盲索引全部失效。
+
+## ulog
+
+基于 [zap](https://github.com/uber-go/zap) 的日志封装。默认使用 zap 生产配置（JSON），输出到 stderr，时间格式为 `2006-01-02 15:04:05.000`。所有函数都可以并发调用。
+
+每个级别（Debug / Info / Warn / Error / DPanic / Panic / Fatal）都有以下几种写法：
+
+| 函数 | 说明 |
+| --- | --- |
+| `Info(args...)` | 类似 `fmt.Sprint` |
+| `Infof(template, args...)` | 类似 `fmt.Sprintf` |
+| `Infow(msg, "k", v, ...)` | 键值对 |
+| `Infov(msg, ulog.String(...))` | 强类型字段，性能最好 |
+| `InfoCtx` / `InfoCtxf` / `InfoCtxw` / `InfoCtxv` | 同上，并带上 ctx 中保存的字段 |
+
+```go
+import "github.com/CodeLineage/tool/ulog"
+
+defer ulog.Sync()
+
+ulog.Info("service started")
+ulog.Infow("user login", "user_id", "u-1001")
+ulog.Infov("request done", ulog.String("path", "/api"), ulog.Err(err))
+
+// Fields stored in ctx are attached to every *Ctx log
+ctx := ulog.WithContext(ctx, ulog.String("trace_id", "t-001"))
+ulog.InfoCtx(ctx, "request begin")
+ulog.ContextLogger(ctx).Info("same fields, as *zap.Logger")
+
+// Buffer collects several steps into one entry
+buf := ulog.NewBufferf("job %d", 1024)
+buf.AppendWithTime("step 1 done")
+buf.Info().Output()
+```
+
+配置：
+
+```go
+ulog.SetDevelopmentMode()          // console format, easier to read locally
+ulog.SetOutputPath("/var/log/app.log")
+ulog.SetLevel(-1)                  // Debug: -1, Info: 0, Warn: 1, Error: 2
+
+cfg := ulog.GetConfig()            // custom zap.Config
+cfg.EncoderConfig.TimeKey = "time"
+ulog.SetConfig(cfg)
+
+ulog.SetLogger(zapLogger)          // use your own *zap.Logger
+ctx = ulog.WithLogger(ctx, zapLogger) // only for *Ctx logs of this ctx
+```
+
+注意：
+
+- 字段函数 `ulog.String`、`ulog.Int64` 等与 zap 一致；因 `Error` 已被占用，`zap.Error` 对应 `ulog.Err`。
+- `SetOutputPath`、`SetDevelopmentMode` 等会重建 logger，建议在启动阶段调用；已创建的 ctx 会自动跟随新的全局 logger。
+- `SetLogger` 传入的 logger 按原样使用，之后 `SetLevel`、`SetOutputPath` 对它无效，需要在 logger 自身上配置。
 
 ## 测试
 
