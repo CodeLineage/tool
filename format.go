@@ -11,18 +11,18 @@ import (
 // FormatInt
 // interface{} 转换为整形
 func FormatInt(data interface{}) (int, error) {
-	switch data.(type) {
+	switch v := data.(type) {
 	case json.Number:
-		i, err := data.(json.Number).Int64()
+		i, err := v.Int64()
 		return int(i), err
 	case float32, float64:
-		return int(reflect.ValueOf(data).Float()), nil
+		return int(reflect.ValueOf(v).Float()), nil
 	case int, int8, int16, int32, int64:
-		return int(reflect.ValueOf(data).Int()), nil
+		return int(reflect.ValueOf(v).Int()), nil
 	case uint, uint8, uint16, uint32, uint64:
-		return int(reflect.ValueOf(data).Uint()), nil
+		return int(reflect.ValueOf(v).Uint()), nil
 	case string:
-		return strconv.Atoi(data.(string))
+		return strconv.Atoi(v)
 	}
 	return 0, errors.New("invalid value type")
 }
@@ -30,18 +30,17 @@ func FormatInt(data interface{}) (int, error) {
 // FormatInt64
 // 转换成int64
 func FormatInt64(data interface{}) (int64, error) {
-	switch data.(type) {
+	switch v := data.(type) {
 	case json.Number:
-		i, err := data.(json.Number).Int64()
-		return i, err
+		return v.Int64()
 	case float32, float64:
-		return int64(reflect.ValueOf(data).Float()), nil
+		return int64(reflect.ValueOf(v).Float()), nil
 	case int, int8, int16, int32, int64:
-		return int64(reflect.ValueOf(data).Int()), nil
+		return reflect.ValueOf(v).Int(), nil
 	case uint, uint8, uint16, uint32, uint64:
-		return int64(reflect.ValueOf(data).Uint()), nil
+		return int64(reflect.ValueOf(v).Uint()), nil
 	case string:
-		return strconv.ParseInt(data.(string), 10, 64)
+		return strconv.ParseInt(v, 10, 64)
 	}
 	return 0, errors.New("invalid value type")
 }
@@ -49,17 +48,17 @@ func FormatInt64(data interface{}) (int64, error) {
 // FormatFloat
 // interface{} 转换为浮点
 func FormatFloat(data interface{}) (float64, error) {
-	switch data.(type) {
+	switch v := data.(type) {
 	case json.Number:
-		return data.(json.Number).Float64()
+		return v.Float64()
 	case float32, float64:
-		return reflect.ValueOf(data).Float(), nil
+		return reflect.ValueOf(v).Float(), nil
 	case int, int8, int16, int32, int64:
-		return float64(reflect.ValueOf(data).Int()), nil
+		return float64(reflect.ValueOf(v).Int()), nil
 	case uint, uint8, uint16, uint32, uint64:
-		return float64(reflect.ValueOf(data).Uint()), nil
+		return float64(reflect.ValueOf(v).Uint()), nil
 	case string:
-		return strconv.ParseFloat(data.(string), 64)
+		return strconv.ParseFloat(v, 64)
 	}
 	return 0, errors.New("invalid value type")
 }
@@ -67,24 +66,24 @@ func FormatFloat(data interface{}) (float64, error) {
 // FormatString
 // interface{} 转换为字符串
 func FormatString(data interface{}) (string, error) {
-	switch data.(type) {
+	switch v := data.(type) {
 	case json.Number:
-		i, err := data.(json.Number).Int64()
+		i, err := v.Int64()
 		if err != nil {
 			return "", err
 		}
 		return strconv.FormatInt(i, 10), nil
 	case float32, float64:
-		fdata := reflect.ValueOf(data).Float()
+		fdata := reflect.ValueOf(v).Float()
 		return strconv.FormatFloat(fdata, 'f', -1, 64), nil
 	case int, int8, int16, int32, int64:
-		idata := reflect.ValueOf(data).Int()
+		idata := reflect.ValueOf(v).Int()
 		return strconv.FormatInt(idata, 10), nil
 	case uint, uint8, uint16, uint32, uint64:
-		udata := reflect.ValueOf(data).Uint()
+		udata := reflect.ValueOf(v).Uint()
 		return strconv.FormatUint(udata, 10), nil
 	case string:
-		return data.(string), nil
+		return v, nil
 	}
 	return "", errors.New("invalid value type")
 }
@@ -159,13 +158,7 @@ func FormatArrayMap(data interface{}) ([]map[string]interface{}, error) {
 // string不被编辑的场景可以使用
 // 谨慎 提升性能同时存在安全隐患
 func StringToBytes(s string) []byte {
-	sh := (*reflect.StringHeader)(unsafe.Pointer(&s))
-	bh := reflect.SliceHeader{
-		Data: sh.Data,
-		Len:  sh.Len,
-		Cap:  sh.Len,
-	}
-	return *(*[]byte)(unsafe.Pointer(&bh))
+	return unsafe.Slice(unsafe.StringData(s), len(s))
 }
 
 // BytesToString

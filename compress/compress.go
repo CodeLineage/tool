@@ -5,7 +5,7 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"compress/zlib"
-	"io/ioutil"
+	"io"
 
 	"github.com/andybalholm/brotli"
 )
@@ -33,7 +33,7 @@ func FlateEncode(data []byte, level int) ([]byte, error) {
 func FlateDecode(data []byte) ([]byte, error) {
 	content := bytes.NewBuffer(data)
 	flateReader := flate.NewReader(content)
-	return ioutil.ReadAll(flateReader)
+	return io.ReadAll(flateReader)
 }
 
 // GzipEncode
@@ -71,7 +71,7 @@ func GzipDncode(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ioutil.ReadAll(gzipReader)
+	return io.ReadAll(gzipReader)
 }
 
 // ZlibEncode
@@ -109,7 +109,7 @@ func ZlibDncode(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ioutil.ReadAll(zlibReader)
+	return io.ReadAll(zlibReader)
 }
 
 // BrotliEncode
@@ -140,5 +140,5 @@ func BrotliLevelEncode(data []byte, level int) []byte {
 func BrotliDncode(data []byte) ([]byte, error) {
 	content := bytes.NewReader([]byte(data))
 	brotliReader := brotli.NewReader(content)
-	return ioutil.ReadAll(brotliReader)
+	return io.ReadAll(brotliReader)
 }

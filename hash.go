@@ -8,7 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"hash"
-	"io/ioutil"
+	"os"
 )
 
 // Md5
@@ -22,7 +22,7 @@ func Md5(str string) string {
 // Md5File
 // 计算指定文件的 MD5 散列值
 func Md5File(path string) (string, error) {
-	data, err := ioutil.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
@@ -42,7 +42,7 @@ func Sha1(str string) string {
 // Sha1File
 // 计算文件的 sha1 散列值
 func Sha1File(path string) (string, error) {
-	data, err := ioutil.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
