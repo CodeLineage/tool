@@ -14,8 +14,10 @@ go get github.com/CodeLineage/tool
 
 > [!WARNING]
 > 本库中所有内置的密钥、盐和字母表（`sensitive` 的加密密钥和索引密钥、`openid` 的字母表，以及文档和测试中的示例字母表）都是随机生成的，并且已经在源码中公开，**仅供演示和测试使用**。
-> 在项目中使用时，请自行生成并通过 `sensitive.New`、`openid.New`、`shortid.New` 传入，并妥善保管（例如放在密钥管理服务或配置中心，不要提交到代码仓库）。
+> 在项目中使用时，请自行生成并通过 `sensitive.New`、`openid.New`、`shortid.New`、`shortlink.New` 传入，并妥善保管（例如放在密钥管理服务或配置中心，不要提交到代码仓库）。
 > 密钥一旦用于线上就不能随意修改，否则已有数据或 ID 将无法解密、解码。
+>
+> 生成密钥可以用 `openssl rand -hex 32`；打乱字母表可以对字母表执行一次 `rand.Shuffle`，然后把结果固定下来。
 
 ## 包一览
 
@@ -24,8 +26,25 @@ go get github.com/CodeLineage/tool
 | `tool` | 类型转换、哈希、时间、随机数、协程 ID 等基础函数 |
 | `tool/compress` | deflate / gzip / zlib / brotli 压缩与解压 |
 | `tool/shortid` | 整数 ID 与定长短字符串互转（可逆混淆） |
+| `tool/shortlink` | 分享短链：带签名的 ID 短码、随机 token |
 | `tool/openid` | 基于 sqids 生成和解析用户 OpenID |
 | `tool/sensitive` | 身份证、姓名、手机号、邮箱的加密、盲索引和脱敏 |
+
+## 按场景选择
+
+| 场景 | 使用 | 说明 |
+| --- | --- | --- |
+| 隐藏数据库自增 ID（URL、接口参数） | `shortid.Coder` | 只是混淆，字母表泄露即可解码，不能用于鉴权 |
+| 公开内容的分享短链（文章、商品、活动页） | `shortlink.Coder` | 不用存映射表，带签名防伪造、防遍历；解析接口需限流 |
+| 私密或有权限的链接（私密分享、邀请、重置密码） | `shortlink.Token` | 随机生成，需存库并设置过期/撤销；建议 22 位以上 |
+| 给第三方应用下发用户标识 | `openid.Coder` | 同一用户在不同应用下 OpenID 不同，可解析回用户 |
+| 存储身份证、手机号等个人敏感信息 | `sensitive.Cipher.Encrypt` / `Decrypt` | 随机加密，同一明文每次密文不同 |
+| 按手机号、身份证等敏感字段查询 | `sensitive.Cipher.Index` | 存到带索引的列做等值查询，不可逆 |
+| 页面展示敏感信息 | `sensitive.Mask*` | 只做展示，不能用来存储 |
+| 文件校验、缓存 key、去重 | `tool.Md5` / `Sha1` / `Sha256` | 不要用来存密码，密码请使用 bcrypt / argon2 |
+| 接口签名 | `tool.HmacHash` | 比较签名时用 `hmac.Equal`，避免时序攻击 |
+| 抽奖、验证码、token 等安全相关随机数 | `crypto/rand` 或 `shortlink.Token` | `tool.Rand` 基于 `math/rand`，只适合非安全场景 |
+| 调试日志中区分协程 | `tool.GoroutineID` | 解析栈信息，较慢，不要用于业务逻辑 |
 
 ## tool
 
@@ -121,10 +140,42 @@ c.Encode(c.MaxID() + 1)   // 返回 shortid.ErrOutOfRange
 
 注意：
 
+- 只是混淆，不防遍历；用于分享短链请使用 `shortlink`。
 - 上面示例中的字母表仅供演示，请自行生成一个打乱顺序的字母表作为“盐”。
 - 字母表必须由不重复的 ASCII 字符组成。
 - 字母表一旦用于线上就不能再修改，否则旧 ID 无法解码。
 - 长度范围为 `[2, 255]`，能编码的最大 ID 由字母表大小和长度共同决定。
+
+## shortlink
+
+用于生成分享短链，提供两种方式：
+
+| | `Coder`（签名 ID 短码） | `Token`（随机 token） |
+| --- | --- | --- |
+| 格式 | `shortid(id)` + HMAC 签名 | 纯随机字符串 |
+| 是否存库 | 不需要，解码即得 ID | 需要，token 与目标一起存储 |
+| 防伪造/遍历 | 依赖签名长度，解析接口需限流 | 随机空间足够大，无法猜测 |
+| 单条撤销、过期 | 需业务自行记录 | 删除或标记记录即可 |
+| 适用 | 公开内容分享 | 私密、有权限的链接 |
+
+```go
+import "github.com/CodeLineage/tool/shortlink"
+
+// alphabet, key: generate your own and keep them private
+c, err := shortlink.New(alphabet, 6, 4, key) // 6-char ID + 4-char signature
+
+code, err := c.Encode(12345) // e.g. "OMxeAhyhjN", fixed length c.Length() = 10
+id, ok := c.Decode(code)     // 12345, true; tampered or forged codes return false
+
+token, err := shortlink.Token(22) // ~131 bits random, store it with the target
+```
+
+注意：
+
+- 字母表只能包含 URL 安全字符 `[A-Za-z0-9-._~]` 且不能重复，`key` 至少 32 字节，签名长度范围 `[2, 8]`。
+- 签名每多 1 位，暴力猜测的难度就乘以字母表长度。以 62 个字符为例，4 位签名每条链接大约要猜 1480 万次，所以解析接口一定要限流。
+- 签名 ID 短码只能证明“这个短码是我们签发的”，不能按条撤销；需要撤销或过期时，请在业务层记录，或者改用 `Token`。
+- 字母表、ID 长度、签名长度和 `key` 一旦上线就不能修改，否则已发出的短链全部失效。
 
 ## openid
 
