@@ -7,13 +7,12 @@ import (
 )
 
 func TestAlphabets(t *testing.T) {
-	const base = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 	seen := make(map[string]bool)
-	for i, a := range alphabets {
-		if len(a) != len(base) {
-			t.Fatalf("alphabet %d: length %d, want %d", i, len(a), len(base))
+	for i, a := range defaultAlphabets {
+		if len(a) != len(Charset) {
+			t.Fatalf("alphabet %d: length %d, want %d", i, len(a), len(Charset))
 		}
-		for _, c := range base {
+		for _, c := range Charset {
 			if strings.Count(a, string(c)) != 1 {
 				t.Fatalf("alphabet %d: char %q must appear exactly once", i, c)
 			}
@@ -68,13 +67,44 @@ func TestInvalid(t *testing.T) {
 		o[:len(o)-1],
 		o + "a",
 		// tamper the last char
-		o[:len(o)-1] + string(alphabets[0][(strings.IndexByte(alphabets[0], o[len(o)-1])+1)%64]),
+		o[:len(o)-1] + string(defaultAlphabets[0][(strings.IndexByte(defaultAlphabets[0], o[len(o)-1])+1)%64]),
 		// unknown seq char
 		"wxu" + "~" + o[4:],
 	}
 	for _, s := range invalid {
 		if c, p, a := ParseOpenID(s); c != 0 || p != 0 || a != 0 {
 			t.Fatalf("%q should be invalid, parsed %d, %d, %d", s, c, p, a)
+		}
+	}
+}
+
+func TestNew(t *testing.T) {
+	c, err := New(defaultAlphabets[:2], "ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := c.GetOpenID(1000001, 100, 200)
+	if gc, gp, ga := c.ParseOpenID(o); gc != 1000001 || gp != 100 || ga != 200 {
+		t.Fatalf("%q parsed %d, %d, %d", o, gc, gp, ga)
+	}
+	if _, p, _ := ParseOpenID(o); p != 0 {
+		t.Fatalf("%q should not be parsed by the default Coder", o)
+	}
+
+	bad := []struct {
+		alphabets []string
+		seqChars  string
+	}{
+		{nil, "ab"},
+		{defaultAlphabets[:3], "abc"},
+		{defaultAlphabets[:2], "a"},
+		{defaultAlphabets[:2], "aa"},
+		{[]string{defaultAlphabets[0], Charset[1:] + "b"}, "ab"},
+		{[]string{defaultAlphabets[0], "abc"}, "ab"},
+	}
+	for i, b := range bad {
+		if _, err := New(b.alphabets, b.seqChars); err == nil {
+			t.Fatalf("case %d: want error", i)
 		}
 	}
 }
